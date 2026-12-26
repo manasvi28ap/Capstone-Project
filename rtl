@@ -1,0 +1,88 @@
+
+`timescale 1ns / 1ps
+
+module thermal_alert_indicator #(
+    parameter DATA_WIDTH = 8,
+    parameter WARNING_LIMIT = 8'd35,
+    parameter CRITICAL_LIMIT = 8'd40
+)(
+    input wire clk,
+    input wire reset_n,
+
+    input wire [DATA_WIDTH-1:0] temperature,
+
+    output reg warning_led,
+    output reg critical_led,
+    output reg buzzer,
+    output reg [1:0] status
+);
+
+    // Status encoding
+    localparam NORMAL   = 2'b00;
+    localparam WARNING  = 2'b01;
+    localparam CRITICAL = 2'b10;
+
+    reg [1:0] next_status;
+
+    // Temperature classification
+    always @(*) begin
+
+        if (temperature >= CRITICAL_LIMIT)
+            next_status = CRITICAL;
+
+        else if (temperature >= WARNING_LIMIT)
+            next_status = WARNING;
+
+        else
+            next_status = NORMAL;
+
+    end
+
+    // Synchronous output registers
+    always @(posedge clk) begin
+
+        if (!reset_n) begin
+
+            status       <= NORMAL;
+            warning_led  <= 1'b0;
+            critical_led <= 1'b0;
+            buzzer       <= 1'b0;
+
+        end
+
+        else begin
+
+            status <= next_status;
+
+            case (next_status)
+
+                NORMAL: begin
+                    warning_led  <= 1'b0;
+                    critical_led <= 1'b0;
+                    buzzer       <= 1'b0;
+                end
+
+                WARNING: begin
+                    warning_led  <= 1'b1;
+                    critical_led <= 1'b0;
+                    buzzer       <= 1'b0;
+                end
+
+                CRITICAL: begin
+                    warning_led  <= 1'b0;
+                    critical_led <= 1'b1;
+                    buzzer       <= 1'b1;
+                end
+
+                default: begin
+                    warning_led  <= 1'b0;
+                    critical_led <= 1'b0;
+                    buzzer       <= 1'b0;
+                end
+
+            endcase
+
+        end
+    end
+
+endmodule
