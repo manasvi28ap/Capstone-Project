@@ -1,0 +1,158 @@
+<CodeBlock language="verilog" editable>
+`timescale 1ns / 1ps
+
+
+module tb_thermal_alert_indicator;
+
+reg clk;
+reg reset_n;
+reg [7:0] temperature;
+
+wire warning_led;
+wire critical_led;
+wire buzzer;
+wire [1:0] status;
+
+integer passed;
+integer failed;
+
+thermal_alert_indicator DUT (
+.clk(clk),
+.reset_n(reset_n),
+.temperature(temperature),
+.warning_led(warning_led),
+.critical_led(critical_led),
+.buzzer(buzzer),
+.status(status)
+);
+
+// 100 MHz clock
+always #5 clk = ~clk;
+
+task check_result;
+input [1:0] expected_status;
+input expected_warning;
+input expected_critical;
+input expected_buzzer;
+input [200*8:1] test_name;
+
+begin
+if (
+status === expected_status &&
+warning_led === expected_warning &&
+critical_led === expected_critical &&
+buzzer === expected_buzzer
+) begin
+$display("PASS: %0s", test_name);
+passed = passed + 1;
+end
+else begin
+$display("FAIL: %0s", test_name);
+$display(
+"Expected status=%b warning=%b critical=%b buzzer=%b",
+expected_status,
+expected_warning,
+expected_critical,
+expected_buzzer
+);
+$display(
+"Actual status=%b warning=%b critical=%b buzzer=%b",
+status,
+warning_led,
+critical_led,
+buzzer
+);
+failed = failed + 1;
+end
+end
+endtask
+
+initial begin
+
+$dumpfile("thermal_monitor.vcd");
+$dumpvars(0, tb_thermal_alert_indicator);
+
+clk = 0;
+reset_n = 0;
+temperature = 0;
+
+passed = 0;
+failed = 0;
+
+$display("SERVER ROOM THERMAL MONITORING");
+$display("--------------------------------");
+
+// Reset
+repeat (2) @(posedge clk);
+#1;
+check_result(2'b00, 0, 0, 0, "RESET");
+
+// Normal temperature: 25 degrees
+@(negedge clk);
+reset_n = 1;
+temperature = 8'd25;
+
+@(posedge clk);
+#1;
+check_result(2'b00, 0, 0, 0, "NORMAL");
+
+// Warning: 36 degrees
+@(negedge clk);
+temperature = 8'd36;
+
+@(posedge clk);
+#1;
+check_result(2'b01, 1, 0, 0, "WARNING");
+
+// Critical: 42 degrees
+@(negedge clk);
+temperature = 8'd42;
+
+@(posedge clk);
+#1;
+check_result(2'b10, 0, 1, 1, "CRITICAL");
+
+// Return to normal
+@(negedge clk);
+temperature = 8'd20;
+
+@(posedge clk);
+#1;
+check_result(2'b00, 0, 0, 0, "RECOVERY");
+
+// Reset during critical condition
+@(negedge clk);
+temperature = 8'd45;
+
+@(posedge clk);
+#1;
+
+@(negedge clk);
+reset_n = 0;
+
+@(posedge clk);
+#1;
+check_result(2'b00, 0, 0, 0, "RESET DURING HAZARD");
+
+$display("--------------------------------");
+$display("PASSED = %0d", passed);
+$display("FAILED = %0d", failed);
+$display("--------------------------------");
+
+$finish;
+
+end
+
+initial begin
+$monitor(
+"Time=%0t Temp=%d Status=%b Warning=%b Critical=%b Buzzer=%b",
+$time,
+temperature,
+status,
+warning_led,
+critical_led,
+buzzer
+);
+end
+
+endmodule
